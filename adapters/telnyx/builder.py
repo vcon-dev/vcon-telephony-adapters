@@ -387,6 +387,12 @@ class TelnyxRecordingData(BaseRecordingData):
         return self._payload.get("recording_id", self._payload.get("call_control_id", ""))
 
     @property
+    def call_control_id(self) -> str:
+        """Telnyx call control id (`v3:...`; for TeXML, the CallSid)."""
+        value = self._payload.get("call_control_id", "")
+        return value if isinstance(value, str) else ""
+
+    @property
     def call_session_id(self) -> str:
         """Telnyx call session ID."""
         return self._payload.get("call_session_id", "")
