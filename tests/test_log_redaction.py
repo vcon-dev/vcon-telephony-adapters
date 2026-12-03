@@ -7,7 +7,7 @@ import pytest
 import requests
 
 from adapters.telnyx.builder import TelnyxRecordingData, TelnyxVconBuilder
-from core.log_safe import mask_number, redact_text, redact_url
+from core.log_safe import call_suffix, mask_number, redact_text, redact_url
 
 FROM_NUMBER = "+15555550142"
 TO_NUMBER = "+15555550177"
@@ -162,6 +162,8 @@ class TestCreatedLineCallId:
             "v3:" + "a" * 129,  # one over the maximum
             "5e1f7a52-8c3b-4d0e-9a41-0123456789a",  # a short uuid
             "5e1f7a52-8c3b-4d0e-9a41-0123456789ab\n",
+            "v3:" + "\u0430" * 16,  # Cyrillic a, a lookalike of Latin a
+            "v3:" + "\uff11" * 16,  # fullwidth digit one
         ],
     )
     def test_only_a_v3_id_or_a_uuid_is_printed(self, bad, caplog):
@@ -170,6 +172,25 @@ class TestCreatedLineCallId:
         line = [m for m in _own_log(caplog).splitlines() if m.startswith("Created vCon")][0]
         assert "call=" not in line and "forged" not in _own_log(caplog)
         assert line.endswith("(from: ***0142, to: ***0177)")
+
+    @pytest.mark.parametrize(
+        "bad", [None, 12345678901234567, ["v3:" + "a" * 16], b"v3:" + b"a" * 16], ids=repr
+    )
+    def test_a_non_string_id_is_not_printed_and_the_vcon_is_still_built(self, bad, caplog):
+        with caplog.at_level(logging.DEBUG):
+            vcon = TelnyxVconBuilder(download_recordings=False).build(
+                _recording(call_control_id=bad)
+            )
+        assert vcon is not None
+        line = [m for m in _own_log(caplog).splitlines() if m.startswith("Created vCon")][0]
+        assert "call=" not in line
+        assert line.endswith("(from: ***0142, to: ***0177)")
+
+    @pytest.mark.parametrize(
+        "bad", [None, 12345678901234567, ["v3:" + "a" * 16], b"v3:" + b"a" * 16], ids=repr
+    )
+    def test_call_suffix_is_empty_for_a_non_string(self, bad):
+        assert call_suffix(bad) == ""
 
     @pytest.mark.parametrize(
         "good", ["v3:" + "a" * 16, "v3:" + "A_-9" * 32, "5e1f7a52-8c3b-4d0e-9a41-0123456789ab"]
